@@ -21,7 +21,7 @@ html{
 
 @media (prefers-color-scheme:dark){:root:not([data-theme="light"]){--bg:#0f1830;--card:#182444;--ink:#fff4d6;--mut:#a9b3cc;--line:#2c3b66;--ok:#4cd1c0;--bad:#ff8a73;color-scheme:dark}}
 :root[data-theme="dark"]{
-    --bg:#0f1830;
+    --bg:#203cd8;
     --card:#182444;
     --ink:#fff4d6;
     --mut:#a9b3cc;
