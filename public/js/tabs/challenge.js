@@ -1,20 +1,21 @@
-// TAB 5: Barangay Challenge
-const router = require('express').Router();
-const db = require('../db');
-const BARANGAYS = require('../lib/barangays');
+// TAB 5: Barangay Challenge  (backend: routes/challenge.js)
+import { api } from '../api.js';
+import { esc } from '../ui.js';
 
-// GET /api/challenge?period=all|week
-router.get('/', (req, res) => {
-  const week = req.query.period === 'week';
-  const rows = db.prepare(`
-    SELECT barangay, SUM(points) AS points, COUNT(DISTINCT learner_id) AS learners
-    FROM attempts ${week ? "WHERE created_at >= datetime('now','-7 days')" : ''}
-    GROUP BY barangay`).all();
-  const byName = Object.fromEntries(rows.map(r => [r.barangay, r]));
-  const board = BARANGAYS.map(b => ({
-    barangay: b, points: byName[b] ? byName[b].points : 0, learners: byName[b] ? byName[b].learners : 0
-  })).sort((a, b) => b.points - a.points || a.barangay.localeCompare(b.barangay));
-  res.json({ period: week ? 'week' : 'all', board });
-});
+export const title = 'Barangay Challenge';
 
-module.exports = router;
+export async function render(el, { state }, period = 'all') {
+  const { board } = await api(`/challenge?period=${period}`);
+  const top = Math.max(1, board[0].points);
+  const mine = state.learner.barangay;
+  el.innerHTML = `<div class="card"><h2>Barangay Challenge</h2>
+    <p>Every point you earn goes to Brgy. <b>${esc(mine)}</b>.</p>
+    <p><button class="btn ${period === 'all' ? '' : 'ghost'}" data-p="all">All time</button>
+       <button class="btn ${period === 'week' ? '' : 'ghost'}" data-p="week">This week</button></p>
+    ${board.map((r, i) => `<div class="row ${r.barangay === mine ? 'me' : ''}">
+      <span style="width:26px">${i + 1}.</span><span style="width:130px">${esc(r.barangay)}</span>
+      <div class="track"><div class="fill" style="width:${(r.points / top) * 100}%"></div></div>
+      <b>${r.points}</b></div>`).join('')}
+    <p class="mut">Points come from every learner’s finished quizzes and Math Rush games.</p></div>`;
+  el.querySelectorAll('[data-p]').forEach(b => { b.onclick = () => render(el, { state }, b.dataset.p); });
+}

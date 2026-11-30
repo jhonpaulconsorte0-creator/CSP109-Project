@@ -1,26 +1,27 @@
-// TAB 4: Progress  (backend: routes/progress.js)
-import { api } from '../api.js';
-import { esc } from '../ui.js';
+// TAB 4: Progress
+const router = require('express').Router();
+const db = require('../db');
+const { auth } = require('../lib/middleware');
 
-export const title = 'Progress';
+const level = p => (p >= 300 ? 'Math Champion' : p >= 150 ? 'Barangay Star' : p >= 50 ? 'Rising Learner' : 'New Learner');
 
-export async function render(el) {
-  const p = await api('/progress');
-  const rows = p.recent.map(h => {
-    const isQuiz = h.type === 'quiz';
-    const pct = isQuiz ? (h.score / h.max) * 100 : Math.min(100, h.score * 10);
-    return `<div class="row"><span style="width:110px">${isQuiz ? 'Quiz' : 'Rush'} · G${h.grade}</span>
-      <div class="track"><div class="fill" style="width:${pct}%"></div></div>
-      <span>${isQuiz ? h.score + '/' + h.max : h.score + ' right'}</span></div>`;
-  }).join('');
-  el.innerHTML = `<div class="card"><h2>My progress</h2>
-    <div class="stats">
-      <div class="stat"><b>${p.points}</b>points</div>
-      <div class="stat"><b>${p.quizzes}</b>quizzes taken</div>
-      <div class="stat"><b>${p.average}%</b>quiz average</div>
-      <div class="stat"><b>${p.bestQuiz}/5</b>best quiz</div>
-    </div>
-    <p>Level: <b>${esc(p.level)}</b></p>
-    <h3>Recent activity</h3>
-    ${rows || '<p class="mut">No activity yet. Take a quiz to start tracking.</p>'}</div>`;
-}
+// GET /api/progress
+router.get('/', auth, (req, res) => {
+  const id = req.learner.id;
+  const t = db.prepare(`
+    SELECT COALESCE(SUM(points),0) AS points,
+           COALESCE(SUM(type='quiz'),0) AS quizzes,
+           COALESCE(SUM(type='rush'),0) AS rushes,
+           AVG(CASE WHEN type='quiz' THEN score*1.0/max END) AS avg,
+           COALESCE(MAX(CASE WHEN type='quiz' THEN score END),0) AS best
+    FROM attempts WHERE learner_id=?`).get(id);
+  const recent = db.prepare(`
+    SELECT type, grade, score, max, points, created_at FROM attempts
+    WHERE learner_id=? ORDER BY id DESC LIMIT 8`).all(id);
+  res.json({
+    points: t.points, level: level(t.points), quizzes: t.quizzes, rushes: t.rushes,
+    average: t.avg == null ? 0 : Math.round(t.avg * 100), bestQuiz: t.best, recent
+  });
+});
+
+module.exports = router;

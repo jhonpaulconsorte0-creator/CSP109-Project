@@ -1,62 +1,64 @@
-// TAB 3: Math Rush (30 seconds, 5 points per correct answer). The server keeps the clock.
-const router = require('express').Router();
-const crypto = require('crypto');
-const db = require('../db');
-const { auth } = require('../lib/middleware');
-const { makeQuestion, publicQuestion, isCorrect } = require('../lib/questions');
+// TAB 3: Math Rush  (backend: routes/rush.js). The server keeps the official clock.
+import { api } from '../api.js';
+import { errorCard } from '../ui.js';
 
-const SECONDS = 30;
-const GRACE_MS = 1500; // allow for slow connections
-const POINTS_EACH = 5;
+export const title = 'Math Rush';
+let timer = null;
+export const leave = () => clearInterval(timer);
 
-function loadSession(req, res) {
-  const row = db.prepare('SELECT * FROM sessions WHERE id=? AND learner_id=? AND type=?')
-    .get(req.params.id, req.learner.id, 'rush');
-  if (!row) { res.status(404).json({ error: 'Game not found.' }); return null; }
-  return { row, data: JSON.parse(row.data) };
+export async function render(el) {
+  el.innerHTML = `<div class="card"><h2>Math Rush</h2>
+    <p>Answer as many questions as you can in 30 seconds. Type the number and press Enter. Each right answer is 5 points.</p>
+    <button class="btn" id="go">Start</button></div>`;
+  el.querySelector('#go').onclick = () => start(el);
 }
 
-// Record the result once. Calling it again returns the same result.
-function finish(req, s) {
-  if (s.row.finished) return s.data.result;
-  const score = s.data.score;
-  const result = { score, points: score * POINTS_EACH };
-  db.transaction(() => {
-    db.prepare('UPDATE sessions SET finished=1, data=? WHERE id=?')
-      .run(JSON.stringify({ ...s.data, result }), s.row.id);
-    db.prepare('INSERT INTO attempts (learner_id, barangay, type, grade, score, max, points) VALUES (?,?,?,?,?,?,?)')
-      .run(req.learner.id, req.learner.barangay, 'rush', s.row.grade, score, score, result.points);
-  })();
-  return result;
+async function start(el) {
+  clearInterval(timer);
+  let s;
+  try { s = await api('/rush/start', { method: 'POST' }); }
+  catch (e) { el.innerHTML = errorCard(e); return; }
+
+  let left = s.seconds, over = false, busy = false;
+  el.innerHTML = `<div class="card"><p class="mut">Time left: <b id="tl">${left}</b>s · Correct: <b id="sc">0</b></p>
+    <h3 id="rq"></h3>
+    <input type="text" inputmode="decimal" id="ra" autocomplete="off" aria-label="Your answer"> <button class="btn" id="ck">Check</button>
+    <div class="hint" id="hint"></div></div>`;
+  const q = sel => el.querySelector(sel);
+  q('#rq').textContent = s.question.text;
+  q('#ra').focus();
+
+  function result(r) {
+    over = true; clearInterval(timer);
+    el.innerHTML = `<div class="card"><h2>Time’s up!</h2><div class="big">${r.score}</div>
+      <p style="text-align:center">right answers · ${r.points} points for your barangay</p>
+      <div style="text-align:center"><button class="btn" id="again">Play again</button></div></div>`;
+    el.querySelector('#again').onclick = () => start(el);
+  }
+  async function end() {
+    if (over) return; over = true; clearInterval(timer);
+    try { result(await api(`/rush/${s.id}/finish`, { method: 'POST' })); }
+    catch (e) { el.innerHTML = errorCard(e); }
+  }
+  async function submit() {
+    if (busy || over) return;
+    const v = parseFloat(q('#ra').value.replace(',', '.'));
+    if (!Number.isFinite(v)) return;
+    busy = true;
+    try {
+      const r = await api(`/rush/${s.id}/answer`, { method: 'POST', body: { value: v } });
+      if (r.over) return result(r.result);
+      q('#sc').textContent = r.score;
+      q('#rq').textContent = r.question.text;
+      q('#hint').textContent = r.correct ? 'Correct!' : 'Try the next one.';
+      q('#ra').value = ''; q('#ra').focus();
+    } catch (e) { el.innerHTML = errorCard(e); }
+    busy = false;
+  }
+  q('#ck').onclick = submit;
+  q('#ra').onkeydown = ev => { if (ev.key === 'Enter') submit(); };
+  timer = setInterval(() => {
+    left--; const t = q('#tl'); if (t) t.textContent = left;
+    if (left <= 0) end();
+  }, 1000);
 }
-
-// POST /api/rush/start
-router.post('/start', auth, (req, res) => {
-  const current = makeQuestion(req.learner.grade);
-  const id = crypto.randomUUID();
-  db.prepare('INSERT INTO sessions (id, learner_id, type, grade, data, started_at) VALUES (?,?,?,?,?,?)')
-    .run(id, req.learner.id, 'rush', req.learner.grade, JSON.stringify({ current, score: 0 }), Date.now());
-  res.status(201).json({ id, seconds: SECONDS, question: publicQuestion(current) });
-});
-
-// POST /api/rush/:id/answer   { value }
-router.post('/:id/answer', auth, (req, res) => {
-  const s = loadSession(req, res); if (!s) return;
-  if (s.row.finished) return res.json({ over: true, result: s.data.result });
-  if (Date.now() - s.row.started_at > SECONDS * 1000 + GRACE_MS) return res.json({ over: true, result: finish(req, s) });
-  const correct = isCorrect(s.data.current, req.body && req.body.value);
-  if (correct) s.data.score++;
-  s.data.current = makeQuestion(s.row.grade);
-  db.prepare('UPDATE sessions SET data=? WHERE id=?').run(JSON.stringify(s.data), s.row.id);
-  res.json({ over: false, correct, score: s.data.score, question: publicQuestion(s.data.current) });
-});
-
-// POST /api/rush/:id/finish  (called when the timer reaches zero)
-router.post('/:id/finish', auth, (req, res) => {
-  const s = loadSession(req, res); if (!s) return;
-  if (!s.row.finished && Date.now() - s.row.started_at < (SECONDS - 2) * 1000)
-    return res.status(400).json({ error: 'The game is still running.' });
-  res.json(finish(req, s));
-});
-
-module.exports = router;

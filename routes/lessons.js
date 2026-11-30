@@ -1,40 +1,36 @@
-// TAB 1: Lessons  (backend: routes/lessons.js)
-import { api } from '../api.js';
-import { esc, store } from '../ui.js';
+// TAB 1: Lessons
+const router = require('express').Router();
+const db = require('../db');
+const { tutor } = require('../lib/middleware');
 
-export const title = 'Lessons';
-const KEY = 'ccmts_lessons'; // lessons saved for offline use, grouped by grade
+// GET /api/lessons?grade=3
+router.get('/', (req, res) => {
+  const g = Number(req.query.grade);
+  if (!Number.isInteger(g) || g < 1 || g > 6) return res.status(400).json({ error: 'Grade must be 1 to 6.' });
+  res.json(db.prepare('SELECT id, grade, title, body, example FROM lessons WHERE grade = ? ORDER BY id').all(g));
+});
 
-export async function render(el, { state, go }) {
-  const grade = state.learner.grade;
-  let list, offline = false;
-  try { list = await api(`/lessons?grade=${grade}`); }
-  catch { list = (store.get(KEY, {})[grade]) || []; offline = true; }
+// GET /api/lessons/all  -> every lesson, used by "Save lessons for offline"
+router.get('/all', (req, res) => {
+  res.json(db.prepare('SELECT id, grade, title, body, example FROM lessons ORDER BY grade, id').all());
+});
 
-  const saved = !!store.get(KEY, {})[grade];
-  const cards = list.length
-    ? list.map(l => `<div class="card"><h2>Grade ${l.grade}: ${esc(l.title)}</h2>
-        <p class="lesson">${esc(l.body)}</p>
-        <div class="ex"><b>Try this example</b><br>${esc(l.example)}</div></div>`).join('')
-    : `<div class="card"><p>No lessons for this grade yet. Connect to the internet and tap “Save lessons for offline”.</p></div>`;
+// POST /api/lessons  (tutors only) -> add a lesson
+router.post('/', tutor, (req, res) => {
+  const { grade, title, body, example } = req.body || {};
+  const g = Number(grade);
+  const ok = s => typeof s === 'string' && s.trim().length > 0 && s.length <= 1000;
+  if (!Number.isInteger(g) || g < 1 || g > 6 || !ok(title) || !ok(body) || !ok(example))
+    return res.status(400).json({ error: 'Provide grade (1-6), title, body and example.' });
+  const info = db.prepare('INSERT INTO lessons (grade,title,body,example) VALUES (?,?,?,?)')
+    .run(g, title.trim(), body.trim(), example.trim());
+  res.status(201).json({ id: info.lastInsertRowid });
+});
 
-  el.innerHTML = `${offline ? '<div class="card"><b>You are offline.</b> Showing the lessons saved on this device.</div>' : ''}
-    ${cards}
-    <div class="card">
-      <button class="btn" id="practice">Practice with a quiz</button>
-      <button class="btn ${saved ? 'ghost' : 'alt'}" id="save" ${offline ? 'disabled' : ''}>${saved ? 'Lessons saved. Update them' : 'Save lessons for offline'}</button>
-      <p class="mut" id="msg">Saving downloads every lesson (a few kilobytes) so you can study without internet.</p>
-    </div>`;
+// DELETE /api/lessons/:id  (tutors only)
+router.delete('/:id', tutor, (req, res) => {
+  const info = db.prepare('DELETE FROM lessons WHERE id = ?').run(Number(req.params.id));
+  res.status(info.changes ? 200 : 404).json({ deleted: info.changes });
+});
 
-  el.querySelector('#practice').onclick = () => go(1);
-  el.querySelector('#save').onclick = async () => {
-    const msg = el.querySelector('#msg');
-    try {
-      const all = await api('/lessons/all');
-      const byGrade = {};
-      all.forEach(l => (byGrade[l.grade] = byGrade[l.grade] || []).push(l));
-      store.set(KEY, byGrade);
-      msg.textContent = `Saved ${all.length} lessons for offline use.`;
-    } catch (e) { msg.textContent = 'Could not save: ' + e.message; }
-  };
-}
+module.exports = router;
