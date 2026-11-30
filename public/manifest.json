@@ -1,0 +1,9 @@
+{
+  "name": "Cabuyao Community Math Tutoring System",
+  "short_name": "Cabuyao Math",
+  "start_url": "/",
+  "display": "standalone",
+  "background_color": "#fff8e6",
+  "theme_color": "#ffc531",
+  "icons": []
+}

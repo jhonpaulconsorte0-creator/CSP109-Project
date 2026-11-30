@@ -1,0 +1,29 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Cabuyao Community Math Tutoring System</title>
+<meta name="theme-color" content="#ffc531">
+<link rel="manifest" href="/manifest.json">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Baloo+2:wght@600;800&family=Nunito:wght@400;700&display=swap">
+<link rel="stylesheet" href="/css/styles.css">
+</head>
+<body>
+<header class="board"><div class="wrap" style="padding-bottom:0">
+<h1><span class="deco">🚌 </span>Cabuyao Community Math Tutoring</h1>
+<p>Free lessons, games and quizzes for elementary learners</p></div></header>
+<div class="wrap">
+  <section id="app" hidden>
+    <div class="bar">
+      <label>Grade <select id="grade"></select></label>
+      <label>Barangay <select id="brgy"></select></label>
+      <label><input type="checkbox" id="low"> Low-data mode</label>
+    </div>
+    <nav class="tabs" role="tablist" id="tabs"></nav>
+  </section>
+  <main id="m" aria-live="polite"></main>
+</div>
+<script type="module" src="/js/app.js"></script>
+</body>
+</html>
