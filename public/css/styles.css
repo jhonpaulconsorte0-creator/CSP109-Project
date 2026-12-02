@@ -19,13 +19,9 @@ html{
     scroll-padding-top:env(safe-area-inset-top,0px)
 }
 
-@media (
-    prefers-color-scheme:dark)
-    {
-    
-    :root:not([data-theme="light"]){
-    --bg:#dbdfe7;
-    --card:#7291e7;
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){
+    --bg:#0f1830;
+    --card:#182444;
     --ink:#fff4d6;
     --mut:#a9b3cc;
     --line:#2c3b66;
