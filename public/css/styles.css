@@ -21,13 +21,14 @@ html{
 
 @media (prefers-color-scheme:dark){:root:not([data-theme="light"]){
     --bg:#0f1830;
-    --card:#182444;
-    --ink:#fff4d6;
-    --mut:#a9b3cc;
-    --line:#2c3b66;
-    --ok:#4cd1c0;
-    --bad:#ff8a73;
+    
     color-scheme:dark}
+}
+
+:root[data-theme="dark"]{
+    --bg:#203cd8;
+    
+    color-scheme:dark
 }
 
 :root[data-theme="dark"]{
@@ -42,7 +43,7 @@ html{
 }
 
 *{box-sizing:border-box}
-body{margin:0;background:var(--bg);
+body{margin:0;background:#ffffff;
     color:var(--ink);
     font:400 17px/1.55 Nunito,system-ui,sans-serif
 }

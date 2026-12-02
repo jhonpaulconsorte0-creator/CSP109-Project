@@ -35,4 +35,4 @@ app.use((err, req, res, next) => { // eslint-disable-line no-unused-vars
 });
 
 const PORT = process.env.PORT || 3000;
-app.listen(PORT, () => console.log(`Cabuyao Math Tutoring running at http://localhost:${PORT}`));
+app.listen(PORT, () => console.log(`Server running on port ${PORT}`));
